@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 2: A window | asm-snake</title>
+<meta name="description" content="A message loop, a window procedure, and a function with twelve arguments.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window" class=now aria-current=page>2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 2: A window</h1>
+<p>About a hundred lines for an empty window. You'll only write it once, because stage 4 moves it into an include file.</p>
+<h2>How a Windows program runs</h2>
+<p>A console program runs top to bottom. A window program sets things up and then waits. Windows puts messages in a queue for you: a key went down, the window needs painting, the user clicked the X. Your job is a loop that takes them out one at a time.</p>
+<div class="fig" data-widget="pump"></div>
+
+<p>Three functions do the work:</p>
+<ul>
+<li><code>GetMessageA</code> waits until there's a message, then fills in a struct.</li>
+<li><code>DispatchMessageA</code> hands it to your <strong>window procedure</strong>.</li>
+<li><code>WndProc</code> is yours. Windows calls it with the window, the message number and two parameters. Handle what you care about and pass the rest to <code>DefWindowProcA</code>.</li>
+</ul>
+<p>Stop the loop in the diagram and keep pressing keys. That pile-up is what "Not Responding" means.</p>
+<h2>Structs are just offsets</h2>
+<p><code>RegisterClassExA</code> wants a pointer to an 80-byte struct. In assembly, a struct is an agreement about which bytes mean what. NASM's <code>struc</code> gives the offsets names:</p>
+<pre><code class="language-nasm">mov  [wc + WNDCLASSEXA.hInstance], rax   ; same as [wc + 24]
+</code></pre>
+<p>They're all in <a href="https://github.com/RAZKOM/asm-snake/blob/main/inc/win64.inc"><code>win64.inc</code></a>. Watch for the padding fields. A C compiler adds those silently, and here you do it yourself.</p>
+<h2>Twelve arguments</h2>
+<p><code>CreateWindowExA</code> takes twelve. Four go in registers, and the rest go on the stack right after the shadow space:</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 to 4</td>
+<td><code>rcx</code>, <code>rdx</code>, <code>r8</code>, <code>r9</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>[rsp + 32]</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>[rsp + 40]</code></td>
+</tr>
+<tr>
+<td>...</td>
+<td>8 bytes apart</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>[rsp + 88]</code></td>
+</tr>
+</tbody>
+</table>
+<p>So <code>start</code> reserves 32 + 64 bytes, plus 8 for alignment: <code>sub rsp, 104</code>. It does that once, for the biggest call, and every smaller call reuses the space.</p>
+<h2>Your turn</h2>
+<h3>1. Tell Windows where WndProc is</h3>
+<p>You're storing a function's address in a struct. That's all a callback is.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">lea     rax, [WndProc]
+mov     [wc + WNDCLASSEXA.lpfnWndProc], rax
+lea     rax, [class_name]
+mov     [wc + WNDCLASSEXA.lpszClassName], rax</code></pre></details>
+
+<h3>2. Write the message loop</h3>
+<p><code>GetMessageA</code> returns a 32-bit result that can be positive, 0 (time to quit) or -1 (error). A single signed jump covers the last two.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">lea     rcx, [msg]
+xor     edx, edx
+xor     r8d, r8d
+xor     r9d, r9d
+call    GetMessageA
+test    eax, eax
+jle     .quit
+lea     rcx, [msg]
+call    TranslateMessage
+lea     rcx, [msg]
+call    DispatchMessageA
+jmp     .loop</code></pre></details>
+
+<h3>3. Notice when the window closes</h3>
+<p>Closing the window destroys it, but doesn't end your program. <code>PostQuitMessage</code> does that, by making <code>GetMessageA</code> return 0.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">cmp     edx, WM_DESTROY
+je      .destroy</code></pre></details>
+
+<div class="bench wide" data-bench="02-window"></div>
+
+<p>The window may look black, white or transparent on a real machine. We never said what the background should be, so nobody paints it. That's stage 3.</p>
+<h2>Things to try</h2>
+<ul>
+<li>Leave out number 3 and close the window. The program keeps running with nothing on screen. On a real PC you'd find it in Task Manager.</li>
+<li>Change <code>title</code>, or the width and height.</li>
+<li>In <code>WndProc</code>, <code>DefWindowProcA</code> is called without setting up any arguments. Why does that work?</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="01-exit.html">Back to stage 1</a><a class="btn" data-next href="03-rectangle.html">Stage 3: Draw a square</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

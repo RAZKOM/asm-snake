@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 3: Draw a square | asm-snake</title>
+<meta name="description" content="WM_PAINT, cells and pixels, and why your red comes out blue.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square" class=now aria-current=page>3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 3: Draw a square</h1>
+<p>This square becomes the snake's head.</p>
+<p><img alt="A dark window with one green square near the middle" src="03-rectangle.png" /></p>
+<h2>Painting happens when Windows asks</h2>
+<p>You don't draw whenever you like. Windows sends <code>WM_PAINT</code> when part of the window needs drawing, and you answer:</p>
+<ol>
+<li><code>BeginPaint</code> gives you a <strong>device context</strong>, a handle that means "draw here".</li>
+<li>You draw.</li>
+<li><code>EndPaint</code> says you're done.</li>
+</ol>
+<p>Skip <code>BeginPaint</code> and Windows thinks the window still needs painting, so it asks again, forever.</p>
+<h2>Cells and pixels</h2>
+<p>The board is 20 by 15 cells, each 32 pixels wide. The game thinks in cells, and only the drawing code thinks in pixels. <code>FillRect</code> wants a <code>RECT</code> with four edges. The right and bottom edges aren't included in the fill, so <code>right = left + 32</code> draws exactly 32 pixels.</p>
+<div class="fig" data-widget="grid"></div>
+
+<p>32 is a power of two, so multiplying by it is a shift: <code>shl eax, 5</code>.</p>
+<h2>Colors are backwards</h2>
+<p>GDI colors are <code>0x00BBGGRR</code>, with blue on the left. Web colors are the other way around. If your red comes out blue, this is why.</p>
+<div class="fig" data-widget="color"></div>
+
+<h2>Saving a value across calls</h2>
+<p><code>WndProc</code> receives the window handle in <code>rcx</code>, and <code>BeginPaint</code> is free to wipe it. We need it again for <code>EndPaint</code>. There's a neat place to put it: the shadow space our own caller reserved for us.</p>
+<pre><code class="language-nasm">mov  [rsp + 8], rcx     ; before sub rsp, 40
+</code></pre>
+<p>After <code>sub rsp, 40</code>, the same slot is at <code>[rsp + 48]</code>. You'll see compilers do this at the top of functions all the time.</p>
+<h2>Your turn</h2>
+<h3>1. Turn the cell into a rectangle</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, [cell_x]
+shl     eax, CELL_SHIFT
+mov     [cell_rect + RECT.left], eax
+add     eax, CELL
+mov     [cell_rect + RECT.right], eax
+mov     eax, [cell_y]
+shl     eax, CELL_SHIFT
+mov     [cell_rect + RECT.top], eax
+add     eax, CELL
+mov     [cell_rect + RECT.bottom], eax</code></pre></details>
+
+<h3>2. Fill it</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     rcx, [ps + PAINTSTRUCT.hdc]
+lea     rdx, [cell_rect]
+mov     r8, [snake_brush]
+call    FillRect</code></pre></details>
+
+<div class="bench wide" data-bench="03-rectangle"></div>
+
+<h2>Things to try</h2>
+<ul>
+<li>Change <code>cell_x</code> and <code>cell_y</code>. What are the largest values you can still see?</li>
+<li>Draw a second square in another color. You'll need another brush, created once in <code>start</code>.</li>
+<li>Move <code>CreateSolidBrush</code> into <code>.paint</code> without deleting the brush afterwards. It works, but every repaint leaks a handle. Task Manager's "GDI objects" column will show it climbing.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="02-window.html">Back to stage 2</a><a class="btn" data-next href="04-movement.html">Stage 4: Movement</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

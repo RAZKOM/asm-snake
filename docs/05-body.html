@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 5: A body | asm-snake</title>
+<meta name="description" content="A ring buffer, so a 300-segment snake moves as fast as a 3-segment one.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body" class=now aria-current=page>5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 5: A body</h1>
+<p>One square becomes three, and the tail follows the head.</p>
+<p><img alt="A three-segment snake" src="05-body.png" /></p>
+<h2>Don't move the snake</h2>
+<p>The obvious way is to shift every segment forward one place on each move. For a 300-segment snake that's 300 copies per tick.</p>
+<p>Look at what really changes, though: a new head appears and the tail disappears. The middle stays where it is. So keep the cells in an array, write each new head one slot further along, and remember only two things: where the head is, and how long the snake is. When you reach the end of the array, go back to the start. That's a <strong>ring buffer</strong>.</p>
+<div class="fig" data-widget="ring"></div>
+
+<p>Nothing is ever erased. The old tail is still in memory. It just falls outside the last <code>length</code> entries, and that pays off in stage 6.</p>
+<h2>A mask instead of a division</h2>
+<p>The board has 300 cells, so the ring needs at least 300 slots. We use 512, the next power of two, because then wrapping is one instruction:</p>
+<pre><code class="language-nasm">and  ecx, 511           ; ecx % 512
+</code></pre>
+<p>It also works below zero. Walking backwards from the head, index -1 is <code>0xFFFFFFFF</code> in binary, and its low nine bits are 511. The last slot, exactly as you'd want.</p>
+<h2>One number per cell</h2>
+<p>Each segment is stored as a single 16-bit number, <code>y * 20 + x</code>. To unpack it, one <code>div</code> gives you both parts: the quotient is <code>y</code> and the remainder is <code>x</code>. On most problems you throw one of them away. Here you use both.</p>
+<h2>Your turn</h2>
+<h3>1. Unpack a cell number</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">xor     edx, edx
+mov     ecx, GRID_W
+div     ecx</code></pre></details>
+
+<h3>2. Add the new head</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     ecx, [head]
+inc     ecx
+and     ecx, RING_MASK
+mov     [head], ecx
+mov     [r10 + rcx*2], ax</code></pre></details>
+
+<h3>3. Find segment number <code>ebx</code></h3>
+<p>Segment 0 is the head, and higher numbers are closer to the tail.</p>
+<p><code>movzx</code> loads a small value and fills the rest of the register with zeros. A plain <code>mov ax, [...]</code> would leave the old top bits of <code>eax</code> in place.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, [head]
+sub     eax, ebx
+and     eax, RING_MASK
+lea     r10, [snake]
+movzx   eax, word [r10 + rax*2]</code></pre></details>
+
+<div class="bench wide" data-bench="05-body"></div>
+
+<h2>Alignment, with a push</h2>
+<p><code>draw_snake</code> keeps its counter in <code>rbx</code> because <code>FillRect</code> wipes the usual registers. That means saving the caller's <code>rbx</code> with a push, and a push moves <code>rsp</code> by 8. So this function reserves 32 bytes, not 40.</p>
+<h2>Things to try</h2>
+<ul>
+<li>Start with ten segments.</li>
+<li>Make the head a different color. You already know which segment it is.</li>
+<li>Press left while moving right. The snake folds through itself. Stage 7 fixes that.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="04-movement.html">Back to stage 4</a><a class="btn" data-next href="06-food.html">Stage 6: Food</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

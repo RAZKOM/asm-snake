@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 6: Food | asm-snake</title>
+<meta name="description" content="A random number generator in nine instructions, and growing for free.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food" class=now aria-current=page>6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 6: Food</h1>
+<p>Red squares appear in random places, and eating one makes the snake longer.</p>
+<p><img alt="The snake and one red food square" src="06-food.png" /></p>
+<h2>Random numbers from three shifts</h2>
+<p>There's no <code>rand()</code> without a C runtime, so we make one. <strong>xorshift</strong> keeps a 32-bit number and scrambles it with three shift-and-xor steps:</p>
+<pre><code class="language-c">x ^= x &lt;&lt; 13;
+x ^= x &gt;&gt; 17;
+x ^= x &lt;&lt; 5;
+</code></pre>
+<p>With these shift amounts it visits every 32-bit number except zero before repeating. Zero stays zero forever, so the seed must never be zero. It's far too predictable for anything secret, and just right for snake food.</p>
+<div class="fig" data-widget="rng"></div>
+
+<p>The state is a huge number, and the food needs a cell from 0 to 299. That's <code>eax % 300</code>. 300 isn't a power of two, so this one needs a real <code>div</code>.</p>
+<h2>Try again until it's free</h2>
+<p>If the random cell is on the snake, pick another. That sounds slow, but even with half the board covered it takes two tries on average.</p>
+<p>The danger is a full board, where no cell is free and the loop never ends. <code>place_food</code> checks for that first. Any "retry until it works" loop needs the same question: what if it never works?</p>
+<h2>Growing for free</h2>
+<p>The old tail is still in the ring buffer. So growing takes one instruction: <code>inc dword [length]</code>. The segment that was about to vanish is counted again.</p>
+<h2>Your turn</h2>
+<p>Do them in order. Number 2 depends on number 1 giving a new value each time.</p>
+<h3>1. Write xorshift</h3>
+<p>Each step needs a copy of the number to shift.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     ecx, eax
+shl     ecx, 13
+xor     eax, ecx
+mov     ecx, eax
+shr     ecx, 17
+xor     eax, ecx
+mov     ecx, eax
+shl     ecx, 5
+xor     eax, ecx</code></pre></details>
+
+<h3>2. Find a free cell</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">xor     edx, edx
+mov     ecx, GRID_CELLS
+div     ecx
+mov     [food], edx
+mov     ecx, edx
+mov     edx, [length]
+call    snake_has
+test    eax, eax
+jnz     .again</code></pre></details>
+
+<h3>3. Eat and grow</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">cmp     eax, [food]
+jne     .done
+inc     dword [length]
+call    place_food
+.done:</code></pre></details>
+
+<div class="bench wide" data-bench="06-food"></div>
+
+<h2>Things to try</h2>
+<ul>
+<li>Seed with a constant instead of <code>GetTickCount</code>. Every game now has the same food in the same order, which is handy for debugging.</li>
+<li>Put two pieces of food on the board.</li>
+<li><code>snake_has</code> checks every segment. A 300-byte map of occupied cells would answer in one load. What would you have to update, and when?</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="05-body.html">Back to stage 5</a><a class="btn" data-next href="07-collisions.html">Stage 7: Losing</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

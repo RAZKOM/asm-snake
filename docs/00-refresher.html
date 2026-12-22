@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 0: Refresher | asm-snake</title>
+<meta name="description" content="Registers, jumps, memory, three kinds of modulus, and calling functions. Six short exercises.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher" class=now aria-current=page>0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 0: Refresher</h1>
+<p>Six tiny functions, each about one idea. If you've read disassembly before, most of this is recall. If you haven't, it's enough to start on.</p>
+<h2>Registers</h2>
+<p>A register is a 64-bit variable built into the CPU. You get sixteen, and three facts about them cover most of this course:</p>
+<ul>
+<li><strong>They have smaller views.</strong> <code>eax</code> is the low 32 bits of <code>rax</code>. <code>ax</code> is the low 16, <code>al</code> the low 8. Same storage, different width.</li>
+<li><strong>Writing <code>eax</code> clears the top half of <code>rax</code>.</strong> Writing <code>ax</code> or <code>al</code> doesn't.</li>
+<li><strong>Some are yours to wreck and some aren't.</strong> On Windows x64, a function may freely overwrite <code>rax rcx rdx r8 r9 r10 r11</code>. It must hand back <code>rbx rsi rdi rbp r12 r13 r14 r15</code> unchanged.</li>
+</ul>
+<p>Arguments arrive in <code>rcx</code>, <code>rdx</code>, <code>r8</code> and <code>r9</code>, in that order. The result goes back in <code>rax</code>.</p>
+<p>Step through a few snippets and watch what changes. You can edit <code>ecx</code> and <code>edx</code> first.</p>
+<div class="fig" data-widget="stepper"></div>
+
+<h2>Flags and jumps</h2>
+<p>There is no <code>if</code>. <code>cmp a, b</code> subtracts, throws the answer away, and keeps four one-bit notes about it, called flags. A conditional jump then reads them.</p>
+<table>
+<thead>
+<tr>
+<th>After <code>cmp a, b</code></th>
+<th>Signed</th>
+<th>Unsigned</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>jump if a &gt; b</td>
+<td><code>jg</code></td>
+<td><code>ja</code></td>
+</tr>
+<tr>
+<td>jump if a &gt;= b</td>
+<td><code>jge</code></td>
+<td><code>jae</code></td>
+</tr>
+<tr>
+<td>jump if a &lt; b</td>
+<td><code>jl</code></td>
+<td><code>jb</code></td>
+</tr>
+<tr>
+<td>jump if a = b</td>
+<td><code>je</code></td>
+<td><code>je</code></td>
+</tr>
+</tbody>
+</table>
+<p>The CPU doesn't know whether your number is signed. <code>0xFFFFFFFF</code> is -1 to <code>jl</code> and 4,294,967,295 to <code>jb</code>. You pick by picking the jump, and stage 7 turns that into a trick.</p>
+<h2>Memory</h2>
+<p>Square brackets mean "the memory at this address".</p>
+<pre><code class="language-nasm">mov  eax, [rcx]         ; load 4 bytes from the address in rcx
+mov  [rcx], eax         ; store them
+mov  eax, [r10 + rax*4] ; index into an array of 4-byte numbers
+lea  rdx, [name]        ; no load: just compute the address
+</code></pre>
+<p><code>lea</code> looks like a load, but it only does the arithmetic inside the brackets. It's how you get a pointer.</p>
+<h2>Modulus</h2>
+<p>There are three patterns, and you'll meet all three in disassembly.</p>
+<p><strong>Any divisor.</strong> <code>div ecx</code> divides the 64-bit number <code>edx:eax</code> by <code>ecx</code>. The quotient lands in <code>eax</code> and the remainder in <code>edx</code>. Zero <code>edx</code> first, or you're dividing a much bigger number than you meant to.</p>
+<pre><code class="language-nasm">xor  edx, edx
+div  ecx                ; eax = quotient, edx = remainder
+</code></pre>
+<p><strong>A power of two.</strong> The remainder is just the low bits, so <code>x % 8</code> is <code>and eax, 7</code>. This only works for unsigned numbers.</p>
+<p><strong>A constant, as compilers do it.</strong> Division is slow, so compilers multiply by a scaled reciprocal instead. If you see a multiply by something like <code>0xCCCCCCCD</code> followed by a right shift, that's a division (that one is by 5, or by 10 with one more bit of shift). For modulus, the compiler then multiplies back and subtracts. You won't write this one here. You just want to recognize it.</p>
+<div class="fig" data-widget="modulus"></div>
+
+<h2>Calling a function</h2>
+<p>Before each <code>call</code> on Windows x64:</p>
+<ol>
+<li><code>rsp</code> must be a multiple of 16.</li>
+<li>There must be 32 free bytes at <code>[rsp]</code>, called shadow space, that the callee may scribble on.</li>
+</ol>
+<p><code>call</code> pushes an 8-byte return address, so on entry to any function <code>rsp</code> is always 8 past a multiple of 16. That's why you see <code>sub rsp, 40</code> everywhere: 32 bytes of shadow space plus 8 to fix the alignment. If you've also pushed one register, that push already fixed it, and <code>sub rsp, 32</code> is enough.</p>
+<h2>Your turn</h2>
+<p>The checker prints PASS or FAIL for each function. <code>got 57005</code> means you never set <code>eax</code>: that's <code>0xDEAD</code>, which the checker leaves there before each call.</p>
+<h3>1. Add two numbers</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, ecx
+add     eax, edx</code></pre></details>
+
+<h3>2. Pick the larger one</h3>
+<p>The inputs are signed, so use a signed jump.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, ecx
+cmp     eax, edx
+jge     .done
+mov     eax, edx
+.done:</code></pre></details>
+
+<h3>3. Add up an array</h3>
+<p>Test the count before the first load. Otherwise an empty array reads memory it shouldn't.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">xor     eax, eax
+.loop:
+test    edx, edx
+jz      .done
+add     eax, [rcx]
+add     rcx, 4
+dec     edx
+jmp     .loop
+.done:</code></pre></details>
+
+<h3>4. Modulus with any divisor</h3>
+<p>The divisor arrives in <code>edx</code>, which <code>div</code> needs for itself. Move it first.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     r8d, edx
+mov     eax, ecx
+xor     edx, edx
+div     r8d
+mov     eax, edx</code></pre></details>
+
+<h3>5. Modulus by 8, without <code>div</code></h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, ecx
+and     eax, 7</code></pre></details>
+
+<h3>6. Call another function twice</h3>
+<p>The hard one. <code>square</code> wipes every register it's allowed to, so think about where the second number is waiting while the first call runs.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">push    rbx
+sub     rsp, 32
+mov     ebx, edx                    ; the second number
+call    square
+mov     ecx, ebx
+mov     ebx, eax                    ; the first square
+call    square
+add     eax, ebx
+add     rsp, 32
+pop     rbx</code></pre></details>
+
+<div class="bench wide" data-bench="00-refresher"></div>
+
+<h2>Things to try</h2>
+<ul>
+<li>In exercise 4, delete the <code>xor edx, edx</code> and see what the checker reports.</li>
+<li>In exercise 6, change <code>sub rsp, 32</code> to <code>sub rsp, 40</code>. The answer is still right, but the stack isn't.</li>
+<li>Read <a href="https://github.com/RAZKOM/asm-snake/blob/main/inc/check.inc"><code>check.inc</code></a>. It's a complete console program, and you now know nearly everything in it.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><span></span><a class="btn" data-next href="01-exit.html">Stage 1: Exit</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

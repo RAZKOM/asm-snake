@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 7: Losing | asm-snake</title>
+<meta name="description" content="Walls, biting yourself, restarting, and the U-turn bug every Snake has once.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing" class=now aria-current=page>7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 7: Losing</h1>
+<p>Walls, biting yourself, and starting over. After this stage it's a real game.</p>
+<p><img alt="A gray snake against the left wall" src="07-collisions.png" /></p>
+<h2>Two checks for the price of one</h2>
+<p>A column is valid from 0 to 19. That looks like two comparisons, one for each end. But -1 as an unsigned number is 4,294,967,295, so a single unsigned comparison catches both:</p>
+<pre><code class="language-nasm">cmp  edx, 20
+jae  .crash             ; true for 20 and up, and for anything negative
+</code></pre>
+<div class="fig" data-widget="bounds"></div>
+
+<p>Compilers do this constantly. When you see a lone <code>jae</code> or <code>ja</code> guarding an array access in disassembly, it's usually a check on both ends.</p>
+<h2>Biting the tail</h2>
+<p>Before moving, look for the new cell among the snake's segments. There's one catch: the very last segment is about to move out of the way, so following your own tail closely is legal. Check <code>length - 1</code> segments.</p>
+<h2>The U-turn bug</h2>
+<p>Moving right, you press left. That should do nothing, because you'd reverse into your own neck.</p>
+<p>So compare the new direction with the current one. With directions numbered 0 to 3, opposites are 2 apart, and flipping one bit turns one into the other: <code>xor 2</code>.</p>
+<p>There's a subtler version. Moving right, you press up and then left, both before the next tick. If each key press changed <code>dir</code> right away, left would be compared with up and allowed. The snake never actually moved up, so it reverses into itself. That's why there are two variables. <code>dir</code> is the direction of the last real move, and <code>next_dir</code> is what you've asked for.</p>
+<h2>Your turn</h2>
+<h3>1. Hit the walls</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">cmp     edx, GRID_W
+jae     .crash
+cmp     eax, GRID_H
+jae     .crash</code></pre></details>
+
+<h3>2. Bite yourself</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     ecx, eax
+mov     edx, [length]
+dec     edx
+call    snake_has
+test    eax, eax
+jnz     .crash</code></pre></details>
+
+<h3>3. Start over with Space</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">cmp     ecx, VK_SPACE
+jne     .not_space
+cmp     dword [dead], 0
+je      .done
+call    reset_game
+jmp     .done
+.not_space:</code></pre></details>
+
+<h3>4. Refuse U-turns</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, ecx
+xor     eax, 2
+cmp     eax, [dir]
+je      .done</code></pre></details>
+
+<div class="bench wide" data-bench="07-collisions"></div>
+
+<h2>A color without a branch</h2>
+<p><code>draw_game</code> uses <code>cmovne</code>, a move that only happens if the flags say so. It picks the gray brush when the snake is dead, with no jump. For choosing between two values, it's often tidier than a branch.</p>
+<h2>Things to try</h2>
+<ul>
+<li>Remember two key presses instead of one, so quick double turns both count.</li>
+<li>Bring back wrap-around as an option.</li>
+<li>Set <code>length</code> to 300 in <code>reset_game</code> and see what happens. Why isn't that a fair test of a full board?</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="06-food.html">Back to stage 6</a><a class="btn" data-next href="08-polish.html">Stage 8: Polish</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

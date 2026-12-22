@@ -1,0 +1,33 @@
+<section class="hero"><div class="wrap">
+<div class="hero-top">
+<h1>Write Snake in x86-64 assembly</h1>
+<p>Nine stages, from a refresher to a real Windows program of about 6 KB. Do the exercises right here in the browser, then build the .exe on your PC.</p>
+<div class="cta"><a class="btn red" href="00-refresher.html">Start with the refresher</a><a class="btn" href="01-exit.html">Skip to stage 1</a></div>
+</div>
+<div class="live" data-live>
+<div class="live-side" data-screen></div>
+<div class="trace"><div class="win-bar">tick, the function that moves the snake</div><div class="trace-lines" data-trace tabindex="0" aria-label="Source of the tick function"></div></div>
+<p class="live-note"><span data-mode>It's playing itself. Press an arrow to take over. </span>This is the finished game, running from its assembly source in an emulator on this page. The lit lines are the ones that ran on the last move. Watch the bottom when it eats.</p>
+</div>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>The stages</h2>
+<ol class="stages">
+{{stages}}
+</ol>
+</div></section>
+<section class="band"><div class="wrap two">
+<div>
+<h2>How the exercises work</h2>
+<p>Each stage is a complete program with a few pieces missing. You fill them in and press Run. A check for each piece tells you what it expected and what it got.</p>
+<p>The emulator is stricter than Windows. If your stack is misaligned or you've clobbered a register, it says so on the exact line, instead of crashing three functions later.</p>
+</div>
+<div>
+<h2>Building the real thing</h2>
+<p>You need NASM and Visual Studio's C++ tools, for the linker. From the repo folder:</p>
+<pre class="shell"><code>winget install NASM.NASM
+.\build.bat 08-polish solution
+.\bin\08-polish-solution.exe</code></pre>
+<p style="margin-top:14px">Leave off <code>solution</code> to build your own version from <code>exercise.asm</code>.</p>
+</div>
+</div></section>

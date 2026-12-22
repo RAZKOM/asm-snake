@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 4: Movement | asm-snake</title>
+<meta name="description" content="A timer, arrow keys, a lookup table, and wrapping around the edges with modulus.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement" class=now aria-current=page>4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 4: Movement</h1>
+<p>The square moves on its own, turns when you press an arrow, and comes back on the other side when it leaves the board.</p>
+<p><img alt="The square, partway across the board" src="04-movement.png" /></p>
+<p>The window setup now lives in <a href="https://github.com/RAZKOM/asm-snake/blob/main/inc/app.inc"><code>app.inc</code></a>. It's the code you wrote in stages 2 and 3. It calls your <code>game_init</code> once, then runs the message loop.</p>
+<h2>A heartbeat</h2>
+<p><code>SetTimer</code> asks Windows to send <code>WM_TIMER</code> every so many milliseconds. On each one we move a cell and call <code>InvalidateRect</code>, which marks the window as needing paint. We still never draw directly.</p>
+<p>Timers are low priority. Windows only makes up a <code>WM_TIMER</code> when nothing else is waiting, and it won't stack several up if you're slow. That's fine at 7 moves a second. A shooter would need something better.</p>
+<h2>Data instead of branches</h2>
+<p>The arrow keys are four numbers in a row: <code>VK_LEFT</code> is 0x25, then up, right and down. Subtract 0x25 and you have 0 to 3, which can index a table:</p>
+<pre><code class="language-nasm">dir_table   dd -1, 0,   0, -1,   1, 0,   0, 1
+</code></pre>
+<p>No chain of comparisons is needed. The table does have one trap. You can't write <code>[dir_table + rax*8]</code>. In 64-bit code, a label's address is stored relative to the instruction, and that form has no room for an index register. The linker complains about an <code>ADDR32</code> relocation. Load the address first:</p>
+<pre><code class="language-nasm">lea  r10, [dir_table]
+mov  r8d, [r10 + rax*8]
+</code></pre>
+<h2>Wrapping with modulus</h2>
+<p>At column 19, moving right should give 0: <code>(19 + 1) % 20</code>. At column 0, moving left should give 19, but 0 - 1 is -1, and <code>div</code> is unsigned. It sees 4,294,967,295. Try it with and without the fix:</p>
+<div class="fig" data-widget="wrap"></div>
+
+<p>Adding the size first keeps the number positive and doesn't change the remainder.</p>
+<h2>Your turn</h2>
+<h3>1. Start the timer</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     rcx, [hwnd]
+mov     edx, 1
+mov     r8d, TICK_MS
+xor     r9d, r9d
+call    SetTimer</code></pre></details>
+
+<h3>2. Turn a key into a direction</h3>
+<p><code>ja</code> is an unsigned jump, so one comparison rejects keys above the arrows and below them.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">sub     ecx, VK_LEFT
+cmp     ecx, 3
+ja      .done
+mov     [dir], ecx
+.done:</code></pre></details>
+
+<h3>3. Look up dx and dy</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, [dir]
+lea     r10, [dir_table]
+mov     r8d, [r10 + rax*8]
+mov     r9d, [r10 + rax*8 + 4]</code></pre></details>
+
+<h3>4. Move and wrap</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, [cell_x]
+add     eax, r8d
+add     eax, GRID_W
+xor     edx, edx
+mov     ecx, GRID_W
+div     ecx
+mov     [cell_x], edx
+
+mov     eax, [cell_y]
+add     eax, r9d
+add     eax, GRID_H
+xor     edx, edx
+mov     ecx, GRID_H
+div     ecx
+mov     [cell_y], edx</code></pre></details>
+
+<div class="bench wide" data-bench="04-movement"></div>
+
+<h2>Things to try</h2>
+<ul>
+<li>Set <code>TICK_MS</code> to 30.</li>
+<li>Add WASD. The letters aren't in a row, so you'll need either comparisons or a bigger table.</li>
+<li>Drop the <code>+ GRID_W</code> and go off the left edge. You'll come back at column 15, because 4,294,967,295 % 20 is 15.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="03-rectangle.html">Back to stage 3</a><a class="btn" data-next href="05-body.html">Stage 5: A body</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

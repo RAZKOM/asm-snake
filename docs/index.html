@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Write Snake in x86-64 assembly</title>
+<meta name="description" content="A guided course: nine stages from a refresher to a real Windows .exe, with exercises that run in your browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<section class="hero"><div class="wrap">
+<div class="hero-top">
+<h1>Write Snake in x86-64 assembly</h1>
+<p>Nine stages, from a refresher to a real Windows program of about 6 KB. Do the exercises right here in the browser, then build the .exe on your PC.</p>
+<div class="cta"><a class="btn red" href="00-refresher.html">Start with the refresher</a><a class="btn" href="01-exit.html">Skip to stage 1</a></div>
+</div>
+<div class="live" data-live>
+<div class="live-side" data-screen></div>
+<div class="trace"><div class="win-bar">tick, the function that moves the snake</div><div class="trace-lines" data-trace tabindex="0" aria-label="Source of the tick function"></div></div>
+<p class="live-note"><span data-mode>It's playing itself. Press an arrow to take over. </span>This is the finished game, running from its assembly source in an emulator on this page. The lit lines are the ones that ran on the last move. Watch the bottom when it eats.</p>
+</div>
+</div></section>
+<section class="band"><div class="wrap">
+<h2>The stages</h2>
+<ol class="stages">
+<li><a href="00-refresher.html" data-stage="00-refresher"><span class="num">0</span><div><h3>Refresher</h3><p>Registers, jumps, memory, three kinds of modulus, and calling functions. Six short exercises.</p></div><div class="thumb term" aria-hidden="true">PASS  4  mod_any
+PASS  5  mod_8
+
+6 of 6 pass</div></a></li>
+<li><a href="01-exit.html" data-stage="01-exit"><span class="num">1</span><div><h3>Exit</h3><p>The smallest useful .exe, byte by byte, and the stack rule that trips everyone up.</p></div><div class="thumb term" aria-hidden="true">> 01-exit
+> echo %errorlevel%
+42</div></a></li>
+<li><a href="02-window.html" data-stage="02-window"><span class="num">2</span><div><h3>A window</h3><p>A message loop, a window procedure, and a function with twelve arguments.</p></div><div class="thumb mini" aria-hidden="true"><div class="win-bar">Snake <span>×</span></div></div></a></li>
+<li><a href="03-rectangle.html" data-stage="03-rectangle"><span class="num">3</span><div><h3>Draw a square</h3><p>WM_PAINT, cells and pixels, and why your red comes out blue.</p></div><img class="thumb" src="03-rectangle.png" alt="" loading="lazy"></a></li>
+<li><a href="04-movement.html" data-stage="04-movement"><span class="num">4</span><div><h3>Movement</h3><p>A timer, arrow keys, a lookup table, and wrapping around the edges with modulus.</p></div><img class="thumb" src="04-movement.png" alt="" loading="lazy"></a></li>
+<li><a href="05-body.html" data-stage="05-body"><span class="num">5</span><div><h3>A body</h3><p>A ring buffer, so a 300-segment snake moves as fast as a 3-segment one.</p></div><img class="thumb" src="05-body.png" alt="" loading="lazy"></a></li>
+<li><a href="06-food.html" data-stage="06-food"><span class="num">6</span><div><h3>Food</h3><p>A random number generator in nine instructions, and growing for free.</p></div><img class="thumb" src="06-food.png" alt="" loading="lazy"></a></li>
+<li><a href="07-collisions.html" data-stage="07-collisions"><span class="num">7</span><div><h3>Losing</h3><p>Walls, biting yourself, restarting, and the U-turn bug every Snake has once.</p></div><img class="thumb" src="07-collisions.png" alt="" loading="lazy"></a></li>
+<li><a href="08-polish.html" data-stage="08-polish"><span class="num">8</span><div><h3>Polish</h3><p>Double buffering, a score, and speeding up. The finished game.</p></div><img class="thumb" src="08-polish.png" alt="" loading="lazy"></a></li>
+</ol>
+</div></section>
+<section class="band"><div class="wrap two">
+<div>
+<h2>How the exercises work</h2>
+<p>Each stage is a complete program with a few pieces missing. You fill them in and press Run. A check for each piece tells you what it expected and what it got.</p>
+<p>The emulator is stricter than Windows. If your stack is misaligned or you've clobbered a register, it says so on the exact line, instead of crashing three functions later.</p>
+</div>
+<div>
+<h2>Building the real thing</h2>
+<p>You need NASM and Visual Studio's C++ tools, for the linker. From the repo folder:</p>
+<pre class="shell"><code>winget install NASM.NASM
+.\build.bat 08-polish solution
+.\bin\08-polish-solution.exe</code></pre>
+<p style="margin-top:14px">Leave off <code>solution</code> to build your own version from <code>exercise.asm</code>.</p>
+</div>
+</div></section>
+
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+</body>
+</html>

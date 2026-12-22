@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 1: Exit | asm-snake</title>
+<meta name="description" content="The smallest useful .exe, byte by byte, and the stack rule that trips everyone up.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit" class=now aria-current=page>1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish">8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 1: Exit</h1>
+<p>The smallest useful Windows program. It starts, exits with code 42, and proves your toolchain works.</p>
+<h2>What's in the file</h2>
+<p>An <code>.exe</code> is a set of headers describing how to load it, followed by your code and data. For a program this small, the headers are most of it. This is the finished stage 1 program, all 2,048 bytes. Tap a region to see what it is.</p>
+<div class="fig" data-widget="pe"></div>
+
+<p>When you run it, Windows maps the file into memory, fills in the addresses of the functions it imports, and jumps to the <strong>entry point</strong>. Here that's our <code>start</code> label. There's no <code>main</code> and no C runtime.</p>
+<h2>Asking Windows to do something</h2>
+<p>A Linux program can talk to the kernel directly with <code>syscall</code>. On Windows the syscall numbers change between versions, so programs call functions in DLLs instead. <code>ExitProcess</code> lives in <code>kernel32.dll</code>.</p>
+<pre><code class="language-nasm">extern ExitProcess      ; &quot;someone else defines this&quot;
+</code></pre>
+<p>The linker sees that name, finds it in <code>kernel32.lib</code>, and adds it to the import table.</p>
+<h2>The stack at a call</h2>
+<p>Windows calls your entry point like any other function, so the rules from stage 0 apply. <code>rsp</code> is 8 past a multiple of 16, and <code>ExitProcess</code> wants it aligned with 32 bytes of shadow space. Find the smallest number that works:</p>
+<div class="fig" data-widget="stack"></div>
+
+<p>Getting this wrong is the classic Windows assembly bug. The function you call may work anyway, or it may crash deep inside a DLL on an instruction like <code>movaps</code>, which requires aligned memory. If you ever see an access violation on a <code>movaps</code>, check your stack first.</p>
+<h2>Your turn</h2>
+<h3>1. Reserve the stack space</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">sub     rsp, 40</code></pre></details>
+
+<h3>2. Call ExitProcess with 42</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     ecx, 42
+call    ExitProcess</code></pre></details>
+
+<div class="bench wide" data-bench="01-exit"></div>
+
+<p>Until you fill it in, the program runs straight into <code>int3</code>, a breakpoint instruction placed there to catch exactly that.</p>
+<p>On your own machine, check the exit code after running it: <code>echo %errorlevel%</code> in Command Prompt, or <code>$LASTEXITCODE</code> in PowerShell.</p>
+<h2>Things to try</h2>
+<ul>
+<li>Change the stack space to 32 and run it here. Then build it and see whether real Windows complains. It might not, which is what makes this bug nasty.</li>
+<li>Open the <code>.exe</code> in x64dbg or PE-bear and find <code>B9 2A 00 00 00</code>. That's <code>mov ecx, 42</code>.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="00-refresher.html">Back to stage 0</a><a class="btn" data-next href="02-window.html">Stage 2: A window</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

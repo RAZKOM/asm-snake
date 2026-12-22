@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stage 8: Polish | asm-snake</title>
+<meta name="description" content="Double buffering, a score, and speeding up. The finished game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0c0e">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site-head"><div class="wrap">
+<div class="brand"><a href="https://razkom.com/">RAZKOM</a><span>/</span><a class="here" href="index.html">asm-snake</a></div>
+<nav aria-label="Stages"><ol class="trail"><li><a href="00-refresher.html" data-stage="00-refresher" title="Stage 0: Refresher">0</a></li><li><a href="01-exit.html" data-stage="01-exit" title="Stage 1: Exit">1</a></li><li><a href="02-window.html" data-stage="02-window" title="Stage 2: A window">2</a></li><li><a href="03-rectangle.html" data-stage="03-rectangle" title="Stage 3: Draw a square">3</a></li><li><a href="04-movement.html" data-stage="04-movement" title="Stage 4: Movement">4</a></li><li><a href="05-body.html" data-stage="05-body" title="Stage 5: A body">5</a></li><li><a href="06-food.html" data-stage="06-food" title="Stage 6: Food">6</a></li><li><a href="07-collisions.html" data-stage="07-collisions" title="Stage 7: Losing">7</a></li><li><a href="08-polish.html" data-stage="08-polish" title="Stage 8: Polish" class=now aria-current=page>8</a></li></ol></nav>
+</div></header>
+<main>
+<article class="lesson wrap prose"><h1>Stage 8: Polish</h1>
+<p>No flicker, a score, and it speeds up. This is the finished game, in a file of about 6 KB.</p>
+<p><img alt="The finished game with a score bar and a longer snake" src="08-polish.png" /></p>
+<h2>Why it flickers</h2>
+<p>On a real PC, stages 4 to 7 flicker a little. Each frame erases the window and then draws the squares one by one, and sometimes the monitor catches it halfway. Drag the slider to stop time inside a single frame:</p>
+<div class="fig" data-widget="buffer"></div>
+
+<p>The fix is <strong>double buffering</strong>. Draw everything into a bitmap in memory, then copy the finished picture to the window with one <code>BitBlt</code>. The window never shows a half-drawn frame.</p>
+<p>Windows also has to stop erasing the background for us. It asks first, with <code>WM_ERASEBKGND</code>, and returning 1 means "leave it to me".</p>
+<p>(The browser version never flickers, because it only shows finished frames. You'll see the difference in the real <code>.exe</code>.)</p>
+<h2>A classic trap</h2>
+<p>To make the bitmap you need <code>CreateCompatibleBitmap</code>, and it's tempting to pass it the memory DC you just created. That gives you a black and white bitmap. A new memory DC starts out holding a one-pixel monochrome bitmap, and "compatible" means compatible with that. Pass the window's DC.</p>
+<h2>Printing a number</h2>
+<p>There's no <code>printf</code> here either. To turn 297 into text, divide by 10 over and over. Each remainder is a digit, and they come out last digit first, so fill the buffer from the end.</p>
+<div class="fig" data-widget="digits"></div>
+
+<p>Adding <code>'0'</code> (48) turns the digit 7 into the character <code>7</code>.</p>
+<h2>Your turn</h2>
+<h3>1. Copy the picture to the window</h3>
+<p>Nine arguments. Until this works, the window stays blank.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     rcx, [ps + PAINTSTRUCT.hdc]
+xor     edx, edx
+xor     r8d, r8d
+mov     r9d, CLIENT_W
+mov     dword [rsp + 32], CLIENT_H
+mov     rax, [mem_dc]
+mov     [rsp + 40], rax
+mov     dword [rsp + 48], 0
+mov     dword [rsp + 56], 0
+mov     dword [rsp + 64], SRCCOPY
+call    BitBlt</code></pre></details>
+
+<h3>2. Stop the background erase</h3>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, 1
+add     rsp, 40
+ret</code></pre></details>
+
+<h3>3. Turn the score into text</h3>
+<p>Check for zero at the bottom of the loop, not the top. Otherwise a score of 0 prints nothing.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">.digit:
+xor     edx, edx
+div     ecx
+add     edx, &#x27;0&#x27;
+dec     r8
+mov     [r8], dl
+test    eax, eax
+jnz     .digit</code></pre></details>
+
+<h3>4. Speed up</h3>
+<p>This also starts the timer, so nothing moves until it's done.</p>
+<details class="answer"><summary>Show the answer</summary><pre><code class="language-nasm">mov     eax, [length]
+sub     eax, START_LEN
+shl     eax, 2
+mov     r8d, SLOWEST_MS
+sub     r8d, eax
+mov     ecx, FASTEST_MS
+cmp     r8d, ecx
+cmovl   r8d, ecx
+mov     rcx, [hwnd]
+mov     edx, 1
+xor     r9d, r9d
+call    SetTimer</code></pre></details>
+
+<div class="bench wide" data-bench="08-polish"></div>
+
+<p>Windows timers aren't precise. Steps of a few milliseconds get rounded to the system's clock tick, usually about 16 ms, so on a real PC the speed goes up in small jumps.</p>
+<h2>Where to go from here</h2>
+<ul>
+<li><strong>Sound.</strong> <code>PlaySoundA</code> in <code>winmm.dll</code>, or <code>Beep</code> in <code>kernel32.dll</code> if you don't mind it pausing the game.</li>
+<li><strong>A high score</strong> that survives. <code>CreateFileA</code>, <code>ReadFile</code> and <code>WriteFile</code>.</li>
+<li><strong>Look at it from the other side.</strong> Open your <code>.exe</code> in Ghidra or x64dbg. You know exactly what the source was, so it's great practice for recognizing patterns.</li>
+<li><strong>Smaller.</strong> How few bytes can it be? Headers can overlap, and much of the setup can be cut.</li>
+<li><strong>Another game.</strong> <code>app.inc</code> doesn't know anything about snakes. Breakout is a good next one.</li>
+</ul><nav class="next wide" aria-label="Previous and next stage"><a class="btn" href="07-collisions.html">Back to stage 7</a><a class="btn" href="index.html">All stages</a></nav></article>
+</main>
+<footer><div class="wrap"><a href="https://github.com/RAZKOM/asm-snake">Source on GitHub</a>. The browser version is a small emulator, not Windows. The .exe you build is the real thing.</div></footer>
+<script src="sources.js"></script>
+<script src="emu.js"></script>
+<script src="checks.js"></script>
+<script src="course.js"></script>
+<script src="widgets.js"></script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+; Lesson 05: give the snake a body, stored in a ring buffer.
+
+default rel
+bits 64
+
+CELL_SHIFT  equ 5
+CELL        equ 1 << CELL_SHIFT
+GRID_W      equ 20
+GRID_H      equ 15
+GRID_CELLS  equ GRID_W * GRID_H         ; 300
+CLIENT_W    equ GRID_W * CELL
+CLIENT_H    equ GRID_H * CELL
+TICK_MS     equ 140
+GAP         equ 1                       ; pixels trimmed off each side
+
+; The ring needs room for 300 cells. 512 is the next power of two, which
+; lets us wrap an index with a single and.
+RING_SIZE   equ 512
+RING_MASK   equ RING_SIZE - 1
+
+COLOR_BG    equ 0x00201814
+COLOR_SNAKE equ 0x0060D040
+
+%include "app.inc"
+
+extern SetTimer, InvalidateRect, BeginPaint, EndPaint, FillRect
+
+section .data
+align 4
+dir_table   dd -1, 0,   0, -1,   1, 0,   0, 1
+
+section .bss
+alignb 8
+ps          resb PAINTSTRUCT_size
+cell_rect   resb RECT_size
+snake_brush resq 1
+dir         resd 1
+head        resd 1                      ; index of the head in snake
+length      resd 1                      ; how many segments are in use
+; Each segment is one 16-bit cell number: y * GRID_W + x
+snake       resw RING_SIZE
+
+section .text
+
+game_init:
+    sub     rsp, 40
+    mov     ecx, COLOR_SNAKE
+    call    CreateSolidBrush
+    mov     [snake_brush], rax
+    call    reset_game
+    mov     rcx, [hwnd]
+    mov     edx, 1
+    mov     r8d, TICK_MS
+    xor     r9d, r9d
+    call    SetTimer
+    add     rsp, 40
+    ret
+
+; Three segments in the middle, heading right.
+reset_game:
+    lea     r10, [snake]
+    mov     word [r10],     7 * GRID_W + 8      ; tail
+    mov     word [r10 + 2], 7 * GRID_W + 9
+    mov     word [r10 + 4], 7 * GRID_W + 10     ; head
+    mov     dword [head], 2
+    mov     dword [length], 3
+    mov     dword [dir], 2
+    ret
+
+on_key:
+    sub     ecx, VK_LEFT
+    cmp     ecx, 3
+    ja      .done
+    mov     [dir], ecx
+.done:
+    ret
+
+; cell_to_xy(eax = cell number): returns y in eax and x in edx.
+; Overwrites ecx.
+cell_to_xy:
+    ; --- TODO 1 ---
+    ; HINT: The cell number is y * GRID_W + x. Divide it by GRID_W and one
+    ; HINT: div gives both answers: the quotient is y, the remainder is x.
+    xor     edx, edx
+    mov     ecx, GRID_W
+    div     ecx
+    ; --- END 1 ---
+    ret
+
+tick:
+    ; Where is the head now?
+    mov     eax, [head]
+    lea     r10, [snake]
+    movzx   eax, word [r10 + rax*2]
+    call    cell_to_xy
+
+    ; Add the direction.
+    mov     ecx, [dir]
+    lea     r11, [dir_table]
+    add     edx, [r11 + rcx*8]          ; x + dx
+    add     eax, [r11 + rcx*8 + 4]      ; y + dy
+    mov     r8d, eax                    ; park y: the next div needs eax
+
+    ; Wrap both, as in lesson 04.
+    lea     eax, [rdx + GRID_W]
+    xor     edx, edx
+    mov     ecx, GRID_W
+    div     ecx
+    mov     r9d, edx                    ; r9d = new x
+    lea     eax, [r8 + GRID_H]
+    xor     edx, edx
+    mov     ecx, GRID_H
+    div     ecx                         ; edx = new y
+
+    imul    eax, edx, GRID_W
+    add     eax, r9d                    ; eax = the new head's cell number
+
+    ; --- TODO 2 ---
+    ; HINT: Move the head index forward by one, wrap it with and RING_MASK,
+    ; HINT: store it back in head, then write ax into snake at that index.
+    ; HINT: r10 still holds snake's address, and each entry is 2 bytes.
+    mov     ecx, [head]
+    inc     ecx
+    and     ecx, RING_MASK
+    mov     [head], ecx
+    mov     [r10 + rcx*2], ax
+    ; --- END 2 ---
+    ; We never erase the tail. It falls out of range, because we only ever
+    ; look at the newest [length] entries.
+    ret
+
+; draw_cell(eax = cell number, r8 = brush)
+draw_cell:
+    sub     rsp, 40
+    call    cell_to_xy                  ; eax = y, edx = x
+    shl     edx, CELL_SHIFT
+    lea     ecx, [rdx + GAP]
+    mov     [cell_rect + RECT.left], ecx
+    lea     ecx, [rdx + CELL - GAP]
+    mov     [cell_rect + RECT.right], ecx
+    shl     eax, CELL_SHIFT
+    lea     ecx, [rax + GAP]
+    mov     [cell_rect + RECT.top], ecx
+    lea     ecx, [rax + CELL - GAP]
+    mov     [cell_rect + RECT.bottom], ecx
+    mov     rcx, [ps + PAINTSTRUCT.hdc]
+    lea     rdx, [cell_rect]
+    call    FillRect
+    add     rsp, 40
+    ret
+
+; Draw every segment, starting at the head.
+draw_snake:
+    push    rbx                         ; survives the calls below
+    sub     rsp, 32                     ; push + 32 keeps rsp aligned
+    xor     ebx, ebx                    ; ebx = how far behind the head
+.segment:
+    cmp     ebx, [length]
+    jae     .done
+
+    ; --- TODO 3 ---
+    ; HINT: Load the cell number of segment ebx into eax. Its index is
+    ; HINT: (head - ebx) & RING_MASK. Use movzx to load a 16-bit entry.
+    mov     eax, [head]
+    sub     eax, ebx
+    and     eax, RING_MASK
+    lea     r10, [snake]
+    movzx   eax, word [r10 + rax*2]
+    ; --- END 3 ---
+
+    mov     r8, [snake_brush]
+    call    draw_cell
+    inc     ebx
+    jmp     .segment
+.done:
+    add     rsp, 32
+    pop     rbx
+    ret
+
+WndProc:
+    mov     [rsp + 8], rcx
+    sub     rsp, 40
+    cmp     edx, WM_TIMER
+    je      .timer
+    cmp     edx, WM_KEYDOWN
+    je      .key
+    cmp     edx, WM_PAINT
+    je      .paint
+    cmp     edx, WM_DESTROY
+    je      .destroy
+    call    DefWindowProcA
+    add     rsp, 40
+    ret
+
+.timer:
+    call    tick
+    mov     rcx, [rsp + 48]
+    xor     edx, edx
+    mov     r8d, 1
+    call    InvalidateRect
+    jmp     .handled
+
+.key:
+    mov     ecx, r8d
+    call    on_key
+    jmp     .handled
+
+.paint:
+    lea     rdx, [ps]
+    call    BeginPaint
+    call    draw_snake
+    mov     rcx, [rsp + 48]
+    lea     rdx, [ps]
+    call    EndPaint
+    jmp     .handled
+
+.destroy:
+    xor     ecx, ecx
+    call    PostQuitMessage
+.handled:
+    xor     eax, eax
+    add     rsp, 40
+    ret
